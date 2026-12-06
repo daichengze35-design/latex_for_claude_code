@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Claude Code Studio</title>
+    <!--
+      No inline script here on purpose. The initial theme is applied
+      synchronously from the preload bridge in main.tsx, which runs before the
+      first paint, and the window's own backgroundColor covers the gap until
+      then. That keeps `script-src 'self'` intact rather than weakening the CSP
+      to allow inline scripts.
+    -->
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

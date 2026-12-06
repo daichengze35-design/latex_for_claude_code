@@ -1,0 +1,561 @@
+/*
+ * Chrome around the terminal.
+ *
+ * The terminal pane fills the window and is styled by xterm.js itself; this
+ * file only covers the few controls layered on top and the maths panel. The
+ * guiding rule is that nothing here should make the window look less like a
+ * console than it has to.
+ */
+@import './tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ------------------------------------------------------------------ layout */
+
+.app {
+  display: flex;
+  height: 100%;
+  background: var(--bg);
+}
+
+.terminal-pane {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  /*
+   * The inset lives here, on the parent, and never on .terminal-host.
+   *
+   * Two things go wrong if the terminal's own box carries padding. FitAddon
+   * measures that box and over-counts the columns and rows by the padding, so
+   * the last row and trailing columns fall outside the visible area. Worse,
+   * xterm keeps a hidden textarea at the cursor and focuses it on click; the
+   * browser then scrolls the nearest scrollable ancestor to reveal it, and a
+   * padded box is scrollable by exactly its own padding — shifting the whole
+   * terminal by one character every time you click into it.
+   */
+  padding: var(--space-2) var(--space-2) 0 var(--space-2);
+  overflow: hidden;
+}
+
+.terminal-host {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  /* Must be zero: this box is what the terminal measures itself against. */
+  padding: 0;
+}
+
+/* Belt and braces: nothing in the app should ever scroll the page itself. */
+html,
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* xterm sizes itself to the host; make sure it fills it. */
+.terminal-host .xterm {
+  height: 100%;
+}
+
+.terminal-host .xterm-viewport {
+  background: transparent !important;
+}
+
+/*
+ * xterm hard-codes a black-on-white composition box, which is wrong in the
+ * light theme and redundant in the dark one. Match the surround instead, and
+ * keep it above the cursor so the composing text is legible.
+ */
+.terminal-host .xterm .composition-view {
+  background: var(--bg);
+  color: var(--fg);
+  z-index: 5;
+}
+
+/* -------------------------------------------------------- overlay controls */
+
+/*
+ * Kept deliberately tiny and out of the way. They fade in on hover or focus so
+ * that at rest the window is nothing but the terminal.
+ */
+.overlay-controls {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-3);
+  display: flex;
+  gap: var(--space-1);
+  opacity: 0;
+  transition: opacity 140ms ease;
+  z-index: 10;
+}
+
+.terminal-pane:hover .overlay-controls,
+.overlay-controls:focus-within {
+  opacity: 1;
+}
+
+.overlay-btn {
+  min-width: 26px;
+  height: 24px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--elev);
+  color: var(--fg-dim);
+  line-height: 1;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.overlay-btn:hover {
+  color: var(--fg);
+  border-color: var(--fg-dim);
+}
+
+.overlay-btn.on {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* A transient message strip — session errors, exit notices. */
+.terminfo {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: min(680px, calc(100% - 2 * var(--space-4)));
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--elev);
+  color: var(--fg);
+  box-shadow: var(--shadow);
+  z-index: 20;
+}
+
+/* --------------------------------------------------------------- maths panel */
+
+.math-panel {
+  position: relative;
+  /* The default share of the window, used until the edge is dragged. The
+     pixel width then arrives as an inline style, and these two bounds clamp
+     it — the same bounds the drag itself clamps to. */
+  width: 42%;
+  min-width: 320px;
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+  background: var(--panel-bg);
+  overflow: hidden;
+}
+
+/* The drag handle on the panel's left edge. It straddles the border so the
+   panel's width stays exactly what it was dragged to, and it is wider than it
+   looks because a hairline is not something a pointer can be expected to hit. */
+.math-resize {
+  position: absolute;
+  left: -3px;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  z-index: 3;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.math-resize:hover,
+.math-resize:active {
+  background: var(--border);
+}
+
+.math-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  color: var(--fg-dim);
+  flex-shrink: 0;
+}
+
+.math-title {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+
+.math-live {
+  color: var(--accent);
+}
+
+.math-actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.math-btn {
+  padding: 1px var(--space-2);
+  border-radius: var(--radius);
+  color: var(--fg-dim);
+}
+
+.math-btn:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+
+.math-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+
+.math-empty {
+  color: var(--fg-dim);
+  line-height: 1.6;
+  margin: 0;
+}
+
+/* Rendered Markdown. Rendered output, so normal whitespace collapsing applies. */
+.math-content {
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+  font-size: 13.5px;
+}
+
+.math-content > *:first-child {
+  margin-top: 0;
+}
+.math-content > *:last-child {
+  margin-bottom: 0;
+}
+
+.math-content h1,
+.math-content h2,
+.math-content h3,
+.math-content h4 {
+  margin: var(--space-4) 0 var(--space-2);
+  line-height: 1.35;
+  color: var(--fg);
+}
+
+.math-content h1 { font-size: 1.35em; }
+.math-content h2 { font-size: 1.2em; }
+.math-content h3 { font-size: 1.08em; }
+.math-content h4 { font-size: 1em; }
+
+.math-content p {
+  margin: 0 0 var(--space-3);
+}
+
+.math-content ul,
+.math-content ol {
+  margin: 0 0 var(--space-3);
+  padding-left: 1.5em;
+}
+
+.math-content li {
+  margin-bottom: var(--space-1);
+}
+
+.math-content strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.math-content a {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid var(--accent-soft);
+}
+
+.math-content blockquote {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  border-left: 3px solid var(--border);
+  color: var(--fg-dim);
+}
+
+.math-content hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: var(--space-4) 0;
+}
+
+/* Tables get their own scroll box so a wide one cannot stretch the panel. */
+.math-content table {
+  border-collapse: collapse;
+  margin: 0 0 var(--space-3);
+  display: block;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.math-content th,
+.math-content td {
+  border: 1px solid var(--border);
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.math-content th {
+  background: var(--elev);
+  color: var(--fg);
+}
+
+.math-content code {
+  font-family: var(--font-ui);
+  font-size: 0.92em;
+  background: var(--elev);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0 4px;
+}
+
+.math-pre {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3);
+  background: var(--elev);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow-x: auto;
+}
+
+.math-pre code {
+  background: none;
+  border: none;
+  padding: 0;
+}
+
+.math-content .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: var(--space-2) 0;
+  margin: var(--space-3) 0;
+}
+
+.math-content .katex {
+  font-size: 1.05em;
+}
+
+.math-content .katex-error {
+  color: var(--error);
+  background: var(--accent-soft);
+  border-radius: 3px;
+  padding: 0 4px;
+}
+
+/* ------------------------------------------------------------------- splash */
+
+.splash {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  text-align: center;
+  color: var(--fg-dim);
+  background: var(--bg);
+}
+
+.splash-title {
+  color: var(--fg);
+  font-size: 1.15em;
+}
+
+.splash code {
+  color: var(--fg);
+  background: var(--elev);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 1px 5px;
+}
+
+/* -------------------------------------------------------------------- modal */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: var(--space-5);
+}
+
+.modal {
+  background: var(--elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  width: min(560px, 100%);
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-head,
+.modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4);
+  flex-shrink: 0;
+}
+
+.modal-head {
+  border-bottom: 1px solid var(--border);
+  color: var(--fg);
+}
+
+.modal-foot {
+  border-top: 1px solid var(--border);
+}
+
+.modal-body {
+  padding: var(--space-4);
+  overflow-y: auto;
+}
+
+.field {
+  margin-bottom: var(--space-4);
+}
+
+.field-label {
+  display: block;
+  margin-bottom: var(--space-1);
+  color: var(--fg);
+}
+
+.field-help {
+  color: var(--fg-dim);
+  font-size: 11px;
+  line-height: 1.5;
+  margin: var(--space-1) 0 0;
+}
+
+.field-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.input,
+.select {
+  width: 100%;
+  min-height: 30px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.input:focus,
+.select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.btn,
+.btn-primary {
+  padding: var(--space-1) var(--space-3);
+  min-height: 30px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  color: var(--fg);
+  white-space: nowrap;
+  transition: background 120ms ease;
+}
+
+.btn:hover {
+  background: var(--hover);
+}
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+.btn-primary:hover {
+  filter: brightness(1.08);
+}
+
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-ghost {
+  padding: 1px var(--space-2);
+  border-radius: 4px;
+  color: var(--fg-dim);
+}
+
+.btn-ghost:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+
+/* --------------------------------------------------------------- scrollbars */
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--faint);
+  border-radius: 6px;
+  border: 2px solid var(--bg);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--fg-dim);
+}

@@ -1,0 +1,74 @@
+appId: com.claudecodestudio.app
+productName: Claude Code Studio
+copyright: MIT Licensed
+
+directories:
+  output: release
+  buildResources: build
+
+# electron-builder would otherwise try to compile native modules against
+# Electron's ABI before packaging. node-pty is a Node-API addon with
+# per-platform prebuilds, which are ABI-stable across Electron versions, so the
+# rebuild is unnecessary — and on Windows it fails outright with a winpty gyp
+# error. Leave the shipped prebuilds alone.
+npmRebuild: false
+
+# electron-vite emits the app into out/. The renderer's libraries are bundled
+# by Vite, but node-pty is a native dependency and stays external, so it must
+# be shipped as a real package.
+files:
+  - out/**/*
+  - package.json
+
+# A .node binary cannot be loaded from inside an asar archive, so node-pty has
+# to live on disk. Without this the packaged app fails at the first PTY spawn.
+asarUnpack:
+  - '**/node_modules/node-pty/**'
+
+# Icons come from build/icon.png and build/icon.ico (see scripts/make-icon.py).
+# electron-builder picks them up from buildResources and derives the rest of
+# the platform formats from the 1024x1024 PNG.
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+
+# The two Windows targets both produce a .exe, so each needs its own artifact
+# name — otherwise the portable build silently overwrites the installer.
+nsis:
+  artifactName: ${productName}-${version}-${arch}-setup.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Claude Code Studio
+
+portable:
+  artifactName: ${productName}-${version}-${arch}-portable.${ext}
+
+# The macOS and Linux targets are configured but not built or verified here —
+# producing them needs a machine on that platform, and a signed/notarized
+# macOS build additionally needs an Apple Developer certificate.
+mac:
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+  category: public.app-category.developer-tools
+  # Enable and configure for distribution:
+  # hardenedRuntime: true
+  # gatekeeperAssess: false
+  # entitlements: build/entitlements.mac.plist
+  # notarize: true
+
+linux:
+  target: [AppImage, deb]
+  category: Development
+  synopsis: Desktop wrapper for the Claude Code CLI with LaTeX rendering
+
+# Auto-update is deliberately not configured: it needs a real publish target
+# (and code signing) to be meaningful. The app ships without it rather than
+# pretending to check for updates it cannot fetch.
