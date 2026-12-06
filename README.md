@@ -1,5 +1,7 @@
 # Claude Code Studio
 
+**English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [Deutsch](README.de.md)
+
 A desktop front-end for the local [Claude Code](https://claude.com/product/claude-code) CLI
 that adds the one thing a terminal cannot do: **typeset LaTeX**.
 
